@@ -31,7 +31,9 @@ h1,h2,h3{font-family:var(--font-title);margin:0;font-weight:700;line-height:1.15
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 a{color:var(--lagoon-d)}
-:focus-visible{outline:3px solid var(--lagoon);outline-offset:2px;border-radius:6px}
+:focus,:focus-visible{outline:none}
+html.kb :focus-visible{outline:3px solid var(--lagoon);outline-offset:2px}
+input:focus,select:focus,textarea:focus{border-color:var(--forest)!important}
 [hidden]{display:none!important}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .wrap{max-width:1080px;margin:0 auto;padding:0 12px}
@@ -964,7 +966,10 @@ $('#tablist').addEventListener('keydown', e => {
 
 /* ============ fenêtres et formulaires ============ */
 const dlg = $('#dlg');
-function showDlg(html) { dlg.innerHTML = html; if (!dlg.open) dlg.showModal(); }
+function showDlg(html) {
+  dlg.innerHTML = html; if (!dlg.open) dlg.showModal();
+  const a = document.activeElement; if (a && a !== document.body && dlg.contains(a)) a.blur();   /* rien de présélectionné à l'ouverture */
+}
 function closeDlg() { if (dlg.open) dlg.close(); }
 dlg.addEventListener('click', e => { if (e.target === dlg) closeDlg(); });
 $('#lb').addEventListener('click', e => { if (e.target === $('#lb')) $('#lb').close(); });
@@ -1169,6 +1174,8 @@ document.addEventListener('click', e => {
     }
   }
 });
+document.addEventListener('keydown', e => { if (e.key === 'Tab') document.documentElement.classList.add('kb'); });
+document.addEventListener('pointerdown', () => document.documentElement.classList.remove('kb'));
 document.addEventListener('keydown', e => {
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.card-body[role=button]')) { e.preventDefault(); e.target.click(); }
 });
