@@ -84,7 +84,7 @@ button.av{cursor:zoom-in}
 
 main.wrap{padding-top:34px;padding-bottom:90px}
 .grid{display:grid;gap:14px;align-items:start}
-.grid>.card{margin:0}
+.grid>.card,.grid>.todo-box{margin:0}
 @media(min-width:720px){.grid{grid-template-columns:1fr 1fr}}
 .section-h{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:22px 0 10px;flex-wrap:wrap}
 .section-h h2{font-size:1.35rem}
@@ -297,7 +297,7 @@ fieldset{border:0;margin:0 0 12px;padding:0}
       <button role="tab" id="t-vols" data-tab="vols" aria-controls="p-vols" type="button">Vols</button>
       <button role="tab" id="t-log" data-tab="log" aria-controls="p-log" type="button">Logement</button>
       <button role="tab" id="t-car" data-tab="car" aria-controls="p-car" type="button">Voiture</button>
-      <button role="tab" id="t-act" data-tab="act" aria-controls="p-act" type="button">Activités</button>
+      <button role="tab" id="t-bag" data-tab="bag" aria-controls="p-bag" type="button">Valise</button>
       <button role="tab" id="t-set" data-tab="set" aria-controls="p-set" type="button" class="gear" aria-label="Réglages"><span aria-hidden="true">⚙</span></button>
     </div>
   </nav>
@@ -308,7 +308,7 @@ fieldset{border:0;margin:0 0 12px;padding:0}
     <section role="tabpanel" id="p-vols" aria-labelledby="t-vols" tabindex="0" hidden></section>
     <section role="tabpanel" id="p-log" aria-labelledby="t-log" tabindex="0" hidden></section>
     <section role="tabpanel" id="p-car" aria-labelledby="t-car" tabindex="0" hidden></section>
-    <section role="tabpanel" id="p-act" aria-labelledby="t-act" tabindex="0" hidden></section>
+    <section role="tabpanel" id="p-bag" aria-labelledby="t-bag" tabindex="0" hidden></section>
     <section role="tabpanel" id="p-set" aria-labelledby="t-set" tabindex="0" hidden></section>
   </main>
 </div>
@@ -394,7 +394,7 @@ function seedData() {
     v:1,
     trip:{dest:'La Réunion', start:'2026-12-23', end:'2027-01-03', from:'Paris', to:'Saint-Denis (RUN)'},
     people:names.map((name, i) => ({id:uid(), name, color:COLORS[i % COLORS.length], photo:''})),
-    flights:[], stays:[], cars:[], todos:[],
+    flights:[], stays:[], cars:[], todos:[], bag:defaultBag(),
     acts:[
       A('Lever de soleil au Piton de la Fournaise', 'Pas de Bellecombe, La Réunion', 'none', 'Départ très tôt. Prévoir des vêtements chauds et vérifier l’état du volcan.'),
       A('Randonnée dans le cirque de Mafate', 'Cirque de Mafate, La Réunion', 'todo', 'Pas de route : tout se fait à pied. Gîtes à réserver longtemps à l’avance.'),
@@ -420,6 +420,7 @@ function normalize(d) {
   d.flights.forEach(f => { f.pax = Array.isArray(f.pax) ? f.pax : []; });
   d.cars.forEach(c => { c.drivers = Array.isArray(c.drivers) ? c.drivers : []; });
   d.todos = d.todos.map(t => ({id:t.id, text:typeof t.text === 'string' ? t.text : '', done:!!t.done}));
+  d.bag = (Array.isArray(d.bag) ? d.bag : defaultBag()).filter(x => x && typeof x.id === 'string').map(x => ({id:x.id, cat:BAG_CATS.some(c => c[0] === x.cat) ? x.cat : 'autre', text:typeof x.text === 'string' ? x.text : '', done:!!x.done}));
   d.meta = d.meta && typeof d.meta === 'object' ? d.meta : {};
   d.log = Array.isArray(d.log) ? d.log.slice(0, 60) : [];
   return d;
@@ -716,7 +717,7 @@ function render() {
   $('#p-vols').innerHTML = rFlights(d);
   $('#p-log').innerHTML = rStays(d);
   $('#p-car').innerHTML = rCars(d);
-  $('#p-act').innerHTML = rActs(d);
+  $('#p-bag').innerHTML = rBag(d);
   const sp = $('#p-set');
   if (!(sp.contains(document.activeElement) && document.activeElement.matches('input,textarea,select'))) sp.innerHTML = rSettings(d);
   showTab(S.tab, false);
@@ -788,7 +789,7 @@ function rProgram(d) {
   const trip = rangeDays(d.trip.start, d.trip.end), days = allDays(d), edit = canEdit();
   /* reste à caler : liste libre */
   const todos = d.todos, nDone = todos.filter(x => x.done).length;
-  let h = `<div class="todo-box"><h2>Reste à caler${todos.length ? ` <small>${nDone}/${todos.length}</small>` : ''}</h2>${todos.length ? `<ul>${todos.map(x => {
+  let h = `<div class="todo-box"><h2>To do${todos.length ? ` <small>${nDone}/${todos.length}</small>` : ''}</h2>${todos.length ? `<ul>${todos.map(x => {
     const circ = `<button type="button" class="circle-btn" ${edit ? `data-act="toggletodo" data-id="${esc(x.id)}" aria-pressed="${x.done}" aria-label="${x.done ? 'Fait : remettre à faire' : 'Marquer comme fait'}"` : 'tabindex="-1" aria-hidden="true" disabled'}><span class="circle"></span></button>`;
     const txt = edit ? `<button type="button" class="todo-main" data-act="edit" data-coll="todos" data-id="${esc(x.id)}"><span class="todo-t">${esc(x.text)}</span></button>` : `<div class="todo-main"><span class="todo-t">${esc(x.text)}</span></div>`;
     return `<li class="todo-row${x.done ? ' done' : ''}">${circ}${txt}</li>`;
@@ -815,7 +816,7 @@ function rProgram(d) {
   }).join('') + '</div>';
   /* idées */
   const ideas = d.acts.filter(a => !a.day);
-  h += `<div class="section-h"><h2>Idées à caser</h2></div>`;
+  h += `<div class="section-h"><h2>Idées à caser</h2>${edit ? '<button class="btn small ghost" type="button" data-act="add" data-coll="acts" data-day="">+ Idée</button>' : ''}</div>`;
   h += ideas.length ? '<div class="grid">' + ideas.map(a => `<article class="card"><div class="card-body idea">
       <div ${bodyAttr('acts', a)}><h3>${esc(a.title)}</h3><div class="meta">${esc(a.place)}${a.booking === 'todo' ? ' · <span class="tag todo">À réserver</span>' : ''}</div></div>
       ${edit ? `<label class="sr" for="pick-${esc(a.id)}">Choisir un jour pour ${esc(a.title)}</label>
@@ -877,25 +878,34 @@ function rCars(d) {
     }).join('') + '</div>' : '<div class="empty">Aucune location pour l’instant.</div>');
 }
 
-/* ---- Activités ---- */
-function actCard(d, a) {
-  return `<article class="card"><div class="card-body" ${bodyAttr('acts', a)}>
-    ${a.booking === 'todo' ? '<span class="tag todo">À réserver</span>' : a.booking === 'done' ? '<span class="tag done">Réservé</span>' : ''}
-    <h3>${esc(a.title)}</h3>
-    <div class="meta">${esc([a.time, a.place].filter(Boolean).join(' · '))}</div>
-    ${extra(a)}</div>${foot('acts', a, a.place)}</article>`;
+/* ---- Valise ---- */
+const BAG_CATS = [['rando', 'Rando et montagne'], ['mer', 'Plage et mer'], ['vet', 'Vêtements'], ['sante', 'Hygiène et santé'], ['papiers', 'Papiers et technique'], ['autre', 'Autre']];
+function defaultBag() {
+  const L = {
+    rando:['Chaussures de marche', 'Veste de pluie imperméable (indispensable !)', 'Polaire (1 ou 2)', 'Vêtements de sport chauds, haut (2)', 'Vêtements de sport chauds, bas : pantalon ou legging (2)', 'Vêtements de sport courts, haut (3)', 'Vêtements de sport courts, bas (3)', 'Chaussettes de rando (3 paires)', 'Sac à dos de rando', 'Gourdes', 'Lampe frontale (levers de soleil)', 'Bonnet et gants fins (altitude)', 'Casquette ou chapeau'],
+    mer:['Maillot de bain (2)', 'Tongs ou sandales', 'Masque et tuba', 'Crème solaire', 'Lunettes de soleil', 'Serviette de bain microfibre'],
+    vet:['1 ou 2 tenues maximum pour la plage et les visites', 'Sous-vêtements (6 : lessive à mi-séjour)', 'Pyjama'],
+    sante:['Trousse de toilette', 'Anti-moustiques', 'Pharmacie et médicaments personnels', 'Lessive de voyage'],
+    papiers:['Pièce d’identité', 'Permis de conduire (voiture de location)', 'Billets et réservations (en version hors ligne)', 'Carte bancaire', 'Chargeurs et batterie externe']
+  };
+  let i = 0; const out = [];
+  for (const [cat, items] of Object.entries(L)) items.forEach(text => out.push({id:'bag' + (i++), cat, text, done:false}));
+  return out;
 }
-function rActs(d) {
-  const trip = rangeDays(d.trip.start, d.trip.end), edit = canEdit();
-  const by = {}; d.acts.filter(a => a.day).forEach(a => (by[a.day] = by[a.day] || []).push(a));
-  const sortA = l => l.sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
-  let h = `<div class="section-h"><h2>Activités</h2>${edit ? '<button class="btn small" type="button" data-act="add" data-coll="acts" data-day="">+ Activité</button>' : ''}</div>`;
-  trip.forEach((day, i) => { if (by[day]) h += `<h3 style="margin:16px 0 8px">Jour ${i + 1} · ${esc(cap(fLong(day)))}</h3>` + '<div class="grid">' + sortA(by[day]).map(a => actCard(d, a)).join('') + '</div>'; });
-  const others = Object.keys(by).filter(k => !trip.includes(k)).sort();
-  if (others.length) h += '<h3 style="margin:20px 0 8px">Autres dates</h3>' + others.map(k => `<div class="muted" style="margin:6px 0">${esc(cap(fLong(k)))}</div>` + '<div class="grid">' + sortA(by[k]).map(a => actCard(d, a)).join('') + '</div>').join('');
-  const ideas = d.acts.filter(a => !a.day);
-  h += '<h3 style="margin:20px 0 8px">Idées sans date</h3>' + (ideas.length ? '<div class="grid">' + ideas.map(a => actCard(d, a)).join('') + '</div>' : '<div class="empty">Aucune idée sans date.</div>');
-  return h;
+function rBag(d) {
+  const edit = canEdit(), nDone = d.bag.filter(x => x.done).length;
+  const cats = BAG_CATS.filter(([k]) => d.bag.some(x => x.cat === k));
+  return `<div class="section-h"><h2>Valise</h2>${d.bag.length ? `<span class="muted">${nDone}/${d.bag.length} dans la valise</span>` : ''}</div>
+    <p class="muted" style="margin:-4px 0 14px">Pour 10 jours, avec une lessive à mi-séjour.</p>`
+    + (edit ? `<form class="todo-add" id="addbag" style="margin-bottom:16px"><label class="sr" for="newbag">Nouvel article</label><input type="text" id="newbag" placeholder="Ajouter un article…" maxlength="200" autocomplete="off"><label class="sr" for="newbagcat">Catégorie</label><select id="newbagcat" style="width:auto;max-width:42%">${BAG_CATS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select><button class="btn small" type="submit">Ajouter</button></form>` : '')
+    + (cats.length ? '<div class="grid">' + cats.map(([k, label]) => {
+      const items = d.bag.filter(x => x.cat === k), n = items.filter(x => x.done).length;
+      return `<div class="todo-box bagcat"><h2>${esc(label)} <small>${n}/${items.length}</small></h2><ul>${items.map(x => {
+        const circ = `<button type="button" class="circle-btn" ${edit ? `data-act="togglebag" data-id="${esc(x.id)}" aria-pressed="${x.done}" aria-label="${x.done ? 'Dans la valise : retirer' : 'Mettre dans la valise'}"` : 'tabindex="-1" aria-hidden="true" disabled'}><span class="circle"></span></button>`;
+        const txt = edit ? `<button type="button" class="todo-main" data-act="edit" data-coll="bag" data-id="${esc(x.id)}"><span class="todo-t">${esc(x.text)}</span></button>` : `<div class="todo-main"><span class="todo-t">${esc(x.text)}</span></div>`;
+        return `<li class="todo-row${x.done ? ' done' : ''}">${circ}${txt}</li>`;
+      }).join('')}</ul></div>`;
+    }).join('') + '</div>' : '<div class="empty">La valise est vide pour l’instant.</div>');
 }
 
 /* ---- Réglages ---- */
@@ -945,7 +955,7 @@ function rSettings(d) {
 }
 
 /* ============ onglets ============ */
-const TABS = ['prog', 'vols', 'log', 'car', 'act', 'set'];
+const TABS = ['prog', 'vols', 'log', 'car', 'bag', 'set'];
 function showTab(name, focus) {
   if (!TABS.includes(name)) name = 'prog';
   S.tab = name; try { sessionStorage.setItem('trip:tab', name); } catch (e) {}
@@ -994,13 +1004,15 @@ const FIELDS = {
     {n:'url', l:'Lien de la réservation', t:'url'}, {n:'notes', l:'Notes', t:'textarea'}, {n:'priv', l:'Infos privées (n° de réservation, contrat…)', t:'textarea'}],
   todos:[
     {n:'text', l:'Action', req:1}],
+  bag:[
+    {n:'text', l:'Article', req:1}, {n:'cat', l:'Catégorie', t:'select', o:BAG_CATS}],
   acts:[
     {n:'title', l:'Titre', req:1}, {n:'day', l:'Jour (vide = idée sans date)', t:'date'}, {n:'time', l:'Heure', t:'time'},
     {n:'place', l:'Lieu (lien Google Maps automatique)'},
     {n:'booking', l:'Réservation', t:'select', o:[['none', 'Pas besoin'], ['todo', 'À réserver'], ['done', 'Réservé']]},
     {n:'url', l:'Lien', t:'url'}, {n:'notes', l:'Notes', t:'textarea'}, {n:'priv', l:'Infos privées (réf., codes…)', t:'textarea'}]
 };
-const NOUN = {flights:'vol', stays:'logement', cars:'location de voiture', todos:'action', acts:'activité'};
+const NOUN = {flights:'vol', stays:'logement', cars:'location de voiture', todos:'action', bag:'article', acts:'activité'};
 function fieldHtml(f, v, d) {
   const id = 'f-' + f.n, val = v == null ? '' : v;
   if (f.t === 'select') return `<label class="fld"><span>${f.l}</span><select id="${id}" name="${f.n}">${f.o.map(([k, l]) => `<option value="${k}" ${val === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
@@ -1040,7 +1052,7 @@ function openForm(coll, id, defaults) {
   const d = view(), cur = id ? d[coll].find(x => x.id === id) : null;
   const vals = cur || Object.assign({}, defaults);
   formCtx = {coll, id: id || uid(), isNew: !cur};
-  showDlg(`<div class="sheet"><div class="sheet-art" aria-hidden="true"><svg><use href="#ridges"/></svg></div><h2>${cur ? 'Modifier' : 'Ajouter'} ${coll === 'acts' ? (cur ? 'l’' : 'une ') : coll === 'cars' ? (cur ? 'la ' : 'une ') : coll === 'todos' ? (cur ? 'l’' : 'une ') : (cur ? 'le ' : 'un ')}${NOUN[coll]}</h2>
+  showDlg(`<div class="sheet"><div class="sheet-art" aria-hidden="true"><svg><use href="#ridges"/></svg></div><h2>${cur ? 'Modifier' : 'Ajouter'} ${coll === 'acts' ? (cur ? 'l’' : 'une ') : coll === 'cars' ? (cur ? 'la ' : 'une ') : coll === 'todos' ? (cur ? 'l’' : 'une ') : coll === 'bag' ? (cur ? 'l’' : 'un ') : (cur ? 'le ' : 'un ')}${NOUN[coll]}</h2>
     <form class="f" novalidate><div class="fbody">${FIELDS[coll].map(f => fieldHtml(f, vals[f.n], d)).join('')}
     <div class="err" role="alert"></div></div>
     <div class="form-actions">${cur ? '<button type="button" class="btn danger small" data-act="delitem">Supprimer</button>' : ''}<span class="sp"></span>
@@ -1048,7 +1060,7 @@ function openForm(coll, id, defaults) {
 }
 function describe(coll, x, verb) {
   const nm = coll === 'flights' ? `le vol ${x.kind === 'autre' ? '' : x.kind + ' '}${[x.number || x.airline].filter(Boolean).join('')}`.replace(/\s+/g, ' ').trim()
-    : coll === 'stays' ? `le logement ${x.name || ''}`.trim() : coll === 'cars' ? `la location de voiture ${x.company || ''}`.trim() : coll === 'todos' ? `la tâche ${x.text || ''}`.trim() : `l’activité ${x.title || ''}`.trim();
+    : coll === 'stays' ? `le logement ${x.name || ''}`.trim() : coll === 'cars' ? `la location de voiture ${x.company || ''}`.trim() : coll === 'todos' ? `la tâche ${x.text || ''}`.trim() : coll === 'bag' ? `l’article ${x.text || ''}`.trim() : `l’activité ${x.title || ''}`.trim();
   return `${verb} ${nm}`;
 }
 dlg.addEventListener('submit', e => {
@@ -1062,6 +1074,7 @@ dlg.addEventListener('submit', e => {
     else v[f.n] = String(fd.get(f.n) || '').trim();
   }
   const err = $('.err', e.target);
+  if (coll === 'bag' && !v.text) { err.textContent = 'Écris le nom de l’article.'; return; }
   if (coll === 'todos' && !v.text) { err.textContent = 'Écris l’action à faire.'; return; }
   if (coll === 'stays' && !v.name) { err.textContent = 'Donne un nom au logement.'; return; }
   if (coll === 'acts' && !v.title) { err.textContent = 'Donne un titre à l’activité.'; return; }
@@ -1134,6 +1147,11 @@ document.addEventListener('click', e => {
     }
     case 'edit': openForm(b.dataset.coll, b.dataset.id); break;
     case 'detail': openDetail(b.dataset.coll, b.dataset.id); break;
+    case 'togglebag': {
+      const id = b.dataset.id, t = d.bag.find(x => x.id === id); if (!t) break;
+      mutate(`${t.done ? 'sort de la valise' : 'met dans la valise'} ${t.text}`, dd => { const x = dd.bag.find(y => y.id === id); if (x) x.done = !x.done; });
+      break;
+    }
     case 'toggletodo': {
       const id = b.dataset.id, t = d.todos.find(x => x.id === id); if (!t) break;
       mutate(`${t.done ? 'remet à faire' : 'coche'} la tâche ${t.text}`, dd => { const x = dd.todos.find(y => y.id === id); if (x) x.done = !x.done; });
@@ -1195,7 +1213,10 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('submit', async e => {
   const f = e.target;
-  if (f.id === 'addtodo') {
+  if (f.id === 'addbag') {
+    e.preventDefault(); const tx = $('#newbag').value.trim(), cat = $('#newbagcat').value; if (!tx) return;
+    mutate(`ajoute ${tx} à la valise`, d => { d.bag.push({id:uid(), cat, text:tx, done:false}); });
+  } else if (f.id === 'addtodo') {
     e.preventDefault(); const tx = $('#newtodo').value.trim(); if (!tx) return;
     mutate(`ajoute la tâche ${tx}`, d => { d.todos.push({id:uid(), text:tx, done:false}); });
   } else if (f.id === 'addp') {
